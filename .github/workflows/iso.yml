@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [titanos-0.3-rebuild]
-    paths: [gerar.sh, '.github/workflows/iso.yml']
+    paths: [gerar.sh, 'ci/**', '.github/workflows/iso.yml']
 permissions:
   contents: read
 jobs:
@@ -11,11 +11,14 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 100
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           persist-credentials: false
       - name: Validar sintaxe
-        run: bash -n gerar.sh
+        run: |
+          bash -n gerar.sh
+          bash -n ci/boot-probe.sh
+          python3 -m py_compile ci/qemu-boot.py
       - name: Compilar
         run: |
           docker run --rm --privileged -v "$PWD:/projeto" -w /projeto archlinux:base bash -euc '
@@ -23,8 +26,8 @@ jobs:
             bash gerar.sh
           '
       - name: Verificar integridade
-        run: cd out && sha256sum -c *.sha256
-      - uses: actions/upload-artifact@v4
+        run: cd out && sha256sum -c ./*.sha256
+      - uses: actions/upload-artifact@v6
         with:
           name: TitanOS-Live-x86_64
           path: |
@@ -32,4 +35,53 @@ jobs:
             out/*.sha256
           if-no-files-found: error
           compression-level: 0
+          retention-days: 7
+
+  boot:
+    name: QEMU / ${{ matrix.firmware }} / Plasma
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        firmware: [bios, uefi]
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v7
+        with:
+          name: TitanOS-Live-x86_64
+          path: out
+      - name: Conferir a ISO recebida
+        working-directory: out
+        run: |
+          shopt -s nullglob
+          images=(titanos-*.iso)
+          [[ ${#images[@]} == 1 ]]
+          sha256sum -c "${images[0]}.sha256"
+          mkdir ../evidence
+          sha256sum "${images[0]}" > ../evidence/iso.sha256
+          echo "$GITHUB_SHA" > ../evidence/commit.txt
+      - name: Instalar QEMU e firmware
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends qemu-system-x86 seabios ovmf acl
+          if [[ -c /dev/kvm ]]; then
+            sudo setfacl -m "u:$(id -un):rw" /dev/kvm || echo "KVM indisponível, tentando TCG"
+          fi
+      - name: Testar o boot e a sessão gráfica
+        timeout-minutes: 18
+        shell: bash
+        run: |
+          python3 -u ci/qemu-boot.py "${{ matrix.firmware }}" out/titanos-*.iso evidence/vm \
+            2>&1 | tee evidence/teste.log
+      - name: Guardar logs e capturas
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: TitanOS-QEMU-${{ matrix.firmware }}
+          path: evidence/
+          if-no-files-found: warn
           retention-days: 7
