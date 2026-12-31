@@ -1,0 +1,35 @@
+name: TitanOS ISO experimental
+on:
+  workflow_dispatch:
+  push:
+    branches: [titanos-0.3-rebuild]
+    paths: [gerar.sh, '.github/workflows/iso.yml']
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 100
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Validar sintaxe
+        run: bash -n gerar.sh
+      - name: Compilar
+        run: |
+          docker run --rm --privileged -v "$PWD:/projeto" -w /projeto archlinux:base bash -euc '
+            pacman -Syu --noconfirm --needed archlinux-keyring archiso grub
+            bash gerar.sh
+          '
+      - name: Verificar integridade
+        run: cd out && sha256sum -c *.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TitanOS-Live-x86_64
+          path: |
+            out/*.iso
+            out/*.sha256
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
