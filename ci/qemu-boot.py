@@ -54,10 +54,15 @@ def watch(vm, conn, stream, opts):
             print(f"{elapsed}s | Linux iniciou em {mode}", flush=True)
             capture("linux")
         if boot and f"TITANOS_PLASMA {mode}" in lines:
-            capture("plasma")
+            capture("plasma-ready")
             print(f"{elapsed}s | Plasma e KWin responderam em {mode}", flush=True)
             # O D-Bus já pode responder durante a animação de entrada.
-            time.sleep(45)
+            for delay in range(5, 46, 5):
+                time.sleep(5)
+                if vm.poll() is not None:
+                    raise RuntimeError("QEMU encerrou durante a captura")
+                capture(f"plasma-{delay:02d}s")
+            capture("plasma")
             capture("apos-plasma")
             # Esta VM não possui disco de instalação. F8 na janela de boas-vindas
             # abre apenas a primeira tela do assistente. Esc exibe o desktop.
@@ -73,7 +78,7 @@ def watch(vm, conn, stream, opts):
             raise TimeoutError(f"{elapsed}s sem confirmação de {missing}")
         if elapsed >= next_shot:
             capture(f"tela-{elapsed:04d}s")
-            next_shot = elapsed + (10 if elapsed < 20 else 90)
+            next_shot = elapsed + (2 if elapsed < 20 else 10)
         time.sleep(1)
 
 
