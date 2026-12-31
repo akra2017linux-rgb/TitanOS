@@ -3,6 +3,7 @@
 import argparse
 import json
 import os
+import re
 from pathlib import Path
 import shutil
 import socket
@@ -20,6 +21,12 @@ def command(conn, stream, name, **args):
             raise RuntimeError(reply["error"])
         if "return" in reply:
             return reply["return"]  # Ignora eventos assíncronos do QMP.
+
+
+def serial_lines(path):
+    # OVMF pode posicionar o cursor sem pular linha antes do primeiro sinal.
+    data = path.read_text(errors="replace").replace("\x1b[2J", "\n")
+    return re.sub(r"\x1b\[[0-?]*[ -/]*[@-~]", "", data).splitlines()
 
 
 def watch(vm, conn, stream, opts):
@@ -41,7 +48,7 @@ def watch(vm, conn, stream, opts):
         elapsed = int(time.monotonic() - started)
         if vm.poll() is not None:
             raise RuntimeError(f"QEMU encerrou antes da confirmação (código {vm.returncode})")
-        lines = (out / "serial.log").read_text(errors="replace").splitlines()
+        lines = serial_lines(out / "serial.log")
         if not boot and f"TITANOS_BOOT {mode}" in lines:
             boot = True
             print(f"{elapsed}s | Linux iniciou em {mode}", flush=True)
@@ -49,6 +56,16 @@ def watch(vm, conn, stream, opts):
         if boot and f"TITANOS_PLASMA {mode}" in lines:
             capture("plasma")
             print(f"{elapsed}s | Plasma e KWin responderam em {mode}", flush=True)
+            # O D-Bus já pode responder durante a animação de entrada.
+            time.sleep(45)
+            capture("apos-plasma")
+            # Esta VM não possui disco de instalação. F8 na janela de boas-vindas
+            # abre apenas a primeira tela do assistente. Esc exibe o desktop.
+            if opts.inspect_ui:
+                key = "f8" if mode == "uefi" else "esc"
+                command(conn, stream, "send-key", keys=[{"type": "qcode", "data": key}])
+                time.sleep(20 if mode == "uefi" else 4)
+                capture("assistente" if mode == "uefi" else "desktop")
             return
         if elapsed >= opts.timeout:
             capture("timeout")
@@ -105,6 +122,7 @@ if __name__ == "__main__":
     parser.add_argument("iso", type=Path)
     parser.add_argument("output", type=Path)
     parser.add_argument("--ovmf", type=Path, default=Path("/usr/share/OVMF"))
+    parser.add_argument("--inspect-ui", action="store_true")
     parser.add_argument("--timeout", type=int, default=900)
     options = parser.parse_args()
     options.output.mkdir(parents=True, exist_ok=False)

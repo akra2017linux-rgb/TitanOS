@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [titanos-0.3-rebuild]
-    paths: [gerar.sh, 'ci/**', '.github/workflows/iso.yml']
+    paths: [gerar.sh, 'ci/**', 'titanos/**', '.github/workflows/iso.yml']
 permissions:
   contents: read
 jobs:
@@ -18,11 +18,13 @@ jobs:
         run: |
           bash -n gerar.sh
           bash -n ci/boot-probe.sh
-          python3 -m py_compile ci/qemu-boot.py
+          for file in titanos/*/*.sh; do bash -n "$file"; done
+          python3 -m py_compile ci/qemu-boot.py titanos/desktop/inicio.py
       - name: Compilar
         run: |
           docker run --rm --privileged -v "$PWD:/projeto" -w /projeto archlinux:base bash -euc '
-            pacman -Syu --noconfirm --needed archlinux-keyring archiso grub
+            mapfile -t deps < titanos/instalador/dependencias.txt
+            pacman -Syu --noconfirm --needed "${deps[@]}"
             bash gerar.sh
           '
       - name: Verificar integridade
@@ -75,7 +77,7 @@ jobs:
         timeout-minutes: 18
         shell: bash
         run: |
-          python3 -u ci/qemu-boot.py "${{ matrix.firmware }}" out/titanos-*.iso evidence/vm \
+          python3 -u ci/qemu-boot.py "${{ matrix.firmware }}" out/titanos-*.iso evidence/vm --inspect-ui \
             2>&1 | tee evidence/teste.log
       - name: Guardar logs e capturas
         if: always()

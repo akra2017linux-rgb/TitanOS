@@ -4,7 +4,10 @@ set -uo pipefail
 exec >/dev/ttyS0 2>&1
 mode=bios
 [[ -d /sys/firmware/efi ]] && mode=uefi
-echo "TITANOS_BOOT $mode"
+printf '\nTITANOS_BOOT %s\n' "$mode"
+locale
+cat /etc/os-release
+cat /etc/vconsole.conf
 uname -a
 cat /proc/cmdline
 

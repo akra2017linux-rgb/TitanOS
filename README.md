@@ -4,7 +4,9 @@ Distribuição Linux experimental baseada no Arch Linux, com KDE Plasma e foco e
 
 ## Estado do projeto
 
-Versão alvo: 0.3 experimental. A ISO ainda precisa ser compilada e validada. Não use em discos com dados importantes.
+A versão 0.3 experimental traz o Plasma em português do Brasil, o teclado ABNT2, o horário de Brasília e quatro papéis de parede. A tela de boas-vindas permite trocar o fundo, explorar o sistema e abrir o instalador gráfico Calamares.
+
+A sessão live usa a conta root com login automático. Use-a para testes em uma VM descartável. O instalador exige confirmação e não pré-seleciona uma ação de particionamento. A opção de instalar ao lado de outro sistema depende da estrutura do disco. A instalação, o redimensionamento de partições e a preservação de dados ainda não foram validados. Mantenha um backup e não use esta versão em discos com dados importantes.
 
 ## Objetivos
 
@@ -16,7 +18,14 @@ Versão alvo: 0.3 experimental. A ISO ainda precisa ser compilada e validada. N�
 
 ## Compilação experimental
 
-Em um ambiente Arch Linux descartável, instale archiso e execute `sudo bash gerar.sh`. A ISO e o SHA-256 serão gravados em `out/`. A compilação não equivale a um teste de inicialização.
+Em um ambiente Arch Linux descartável, instale as dependências e execute a compilação.
+
+```bash
+sudo pacman -Syu --needed - < titanos/instalador/dependencias.txt
+sudo bash gerar.sh
+```
+
+O Calamares 3.4.3 é compilado a partir do arquivo de fontes publicado pelo Debian, com verificação SHA-256. A ISO e o SHA-256 serão gravados em `out/`. A compilação não equivale a um teste de inicialização.
 
 ## Downloads
 
@@ -42,7 +51,10 @@ duas vezes, com dez segundos de intervalo. A tela do SDDM não basta.
 Os artefatos `TitanOS-QEMU-bios` e `TitanOS-QEMU-uefi` guardam logs e capturas
 por sete dias. Consulte `teste.log`, `vm/serial.log`, `vm/qemu.log` e os PNGs
 do QEMU. Se o Linux não alcançar a sonda, a serial pode ficar vazia.
-Só há `plasma.png` após a confirmação. Confira visualmente essa captura.
+A imagem `plasma.png` registra a confirmação. A VM permanece ativa por mais
+45 segundos para a captura `apos-plasma.png`. Confira as duas visualmente.
+Com `--inspect-ui`, o teste em BIOS envia Esc para registrar o desktop e o
+teste em UEFI envia F8 para registrar o assistente. Não há disco de destino.
 Uma resposta do D-Bus não comprova que o desktop foi desenhado sem erros.
 
 Para repetir em Ubuntu 24.04 com a ISO gerada pela versão que inclui a sonda,
