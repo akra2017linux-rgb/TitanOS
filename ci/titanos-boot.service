@@ -1,0 +1,10 @@
+[Unit]
+Description=Diagnóstico de inicialização do TitanOS no QEMU
+ConditionPathExists=/sys/class/dmi/id/product_name
+ConditionPathExists=/dev/ttyS0
+
+[Service]
+Type=simple
+ExecCondition=/usr/bin/grep -Fxq TitanOS-CI /sys/class/dmi/id/product_name
+ExecStart=/usr/bin/bash /usr/local/lib/titanos/boot-probe.sh
+RuntimeMaxSec=20min

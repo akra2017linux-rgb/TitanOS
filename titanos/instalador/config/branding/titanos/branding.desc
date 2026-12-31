@@ -1,0 +1,27 @@
+componentName: titanos
+welcomeStyleCalamares: false
+welcomeExpandingLogo: true
+windowExpanding: normal
+windowSize: 860px,560px
+windowPlacement: center
+sidebar: widget
+navigation: widget
+strings:
+    productName: TitanOS
+    shortProductName: TitanOS
+    version: "0.3"
+    shortVersion: "0.3"
+    versionedName: TitanOS 0.3 Experimental
+    shortVersionedName: TitanOS 0.3
+    bootloaderEntryName: TitanOS
+    productUrl: https://github.com/akra2017linux-rgb/TitanOS
+    supportUrl: https://github.com/akra2017linux-rgb/TitanOS/issues
+images:
+    productIcon: titanos.png
+    productLogo: titanos.png
+    productWelcome: titanos.png
+style:
+    SidebarBackground: "#0A1926"
+    SidebarText: "#DCEBFA"
+    SidebarTextCurrent: "#061725"
+    SidebarBackgroundCurrent: "#49E7DB"
