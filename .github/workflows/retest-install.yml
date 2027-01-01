@@ -10,7 +10,7 @@ permissions:
 jobs:
   installation:
     runs-on: ubuntu-24.04
-    timeout-minutes: 65
+    timeout-minutes: 85
     steps:
       - uses: actions/checkout@v6
         with:
@@ -62,3 +62,5 @@ jobs:
 # Replay build #5 with improved OCR tested on actual installer screenshots.
 
 # Replay after validating exact Install button coordinates on real expanded summary.
+
+# Final replay with guest tablet keepalive and minute-by-minute progress evidence.
