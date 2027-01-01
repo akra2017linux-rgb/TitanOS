@@ -90,6 +90,11 @@ class VM:
             if ch.isupper():self.keys("shift",ch.lower())
             elif ch=="_":self.keys("shift","minus")
             else:self.keys(special.get(ch,ch))
+    def keep_awake(self,phase):
+        """Guest-only tablet movement; no clicks, keys, or changes to the ISO."""
+        self.qmp("input-send-event",events=[
+            {"type":"abs","data":{"axis":"x","value":10400+800*(phase%2)}},
+            {"type":"abs","data":{"axis":"y","value":1700}}])
     def click(self,x,y,w,h):
         absx=max(0,min(32767,int(x*32767/max(1,w-1))))
         absy=max(0,min(32767,int(y*32767/max(1,h-1))))
@@ -270,9 +275,22 @@ def install(vm):
     a,b=max(pairs,key=lambda pair:pair[0][2])
     vm.click((a[1]+b[3])/2,(a[2]+a[4])/2,state[0],state[1])
     time.sleep(5)
-    end=time.monotonic()+2100
+    # Keep the live guest active during long filesystem copies. The tablet
+    # moves in blank desktop space without clicking or changing settings.
+    end=time.monotonic()+2700
+    next_evidence=0
+    phase=0
     while time.monotonic()<end:
+        if vm.proc.poll() is not None:raise RuntimeError("VM encerrou durante a instalação")
+        vm.keep_awake(phase);phase+=1
         state=vm.ocr("09-progresso")
+        now=time.monotonic()
+        if now>=next_evidence:
+            elapsed=int(2700-(end-now))
+            for ext in ("png","txt"):
+                shutil.copyfile(vm.out/f"09-progresso.{ext}",vm.out/f"09-progresso-{elapsed:04}s.{ext}")
+            print("PROGRESS",elapsed,"s",state[3][:350].replace("\n"," | "),flush=True)
+            next_evidence=now+60
         if vm.find(state,["installation failed","falha na instalação","falha de instalação","instalação falhou","erro na instalação"]):
             raise RuntimeError("Calamares informou falha; ver captura 09-progresso")
         if vm.find(state,["tudo pronto","tudo concluído","all done","instalação concluída","installation complete","instalação terminada","concluída com sucesso","successfully installed"]) and vm.find(state,["foi instalado","has been installed","instalação concluída","installation complete","successfully installed"]):
@@ -289,8 +307,11 @@ def first_use(vm):
     vm.type("Titanos2027Demo");vm.keys("ret");time.sleep(45)
     vm.capture(vm.out/"12-primeiro-desktop.png")
     vm.keys("alt","f2");time.sleep(3);vm.type("konsole");vm.keys("ret");time.sleep(12)
-    vm.type("cat /etc/os-release");vm.keys("ret");time.sleep(2)
-    vm.type("findmnt -n -o SOURCE /");vm.keys("ret");time.sleep(3)
+    vm.type("hostnamectl --no-pager");vm.keys("ret");time.sleep(3)
+    # Avoid typing a literal slash: ABNT2 may map the US slash scancode
+    # differently. The user home should be on the root ext4 partition.
+    vm.type("findmnt -n -o SOURCE -T .");vm.keys("ret");time.sleep(3)
+    vm.type("findmnt -n -o TARGET -T .");vm.keys("ret");time.sleep(2)
     vm.type("whoami");vm.keys("ret");time.sleep(3)
     state=vm.ocr("13-sistema-instalado")
     if not ("titanos" in state[3] and "/dev/vda" in state[3] and "tester" in state[3]):raise RuntimeError("Não confirmou TitanOS instalado em disco na tela")
