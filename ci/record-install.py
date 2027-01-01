@@ -104,22 +104,38 @@ class VM:
     def ocr(self,name):
         path=self.out/(name+".png")
         im=self.capture(path)
-        raw=subprocess.check_output(["tesseract",str(path),"stdout","-l","por+eng","--psm","11","tsv"],stderr=subprocess.DEVNULL,text=True)
-        groups={}
-        for d in csv.DictReader(io.StringIO(raw),delimiter="\t"):
-            word=d.get("text","").strip()
-            if not word or d.get("level")!="5":continue
-            k=(d["block_num"],d["par_num"],d["line_num"])
-            x,y,w,h=(int(d[v]) for v in ("left","top","width","height"))
-            groups.setdefault(k,[]).append((word,x,y,w,h))
-        lines=[]
-        for words in groups.values():
-            txt=" ".join(w[0] for w in words);x=min(w[1] for w in words);y=min(w[2] for w in words)
-            r=max(w[1]+w[3] for w in words);b=max(w[2]+w[4] for w in words)
-            lines.append((normalize(txt),x,y,r,b))
+        def recognize(source,psm,offset_x=0,offset_y=0,scale=1):
+            raw=subprocess.check_output(["tesseract",str(source),"stdout","-l","por+eng","--psm",str(psm),"tsv"],stderr=subprocess.DEVNULL,text=True)
+            groups={}
+            for d in csv.DictReader(io.StringIO(raw),delimiter="\t"):
+                word=d.get("text","").strip()
+                if not word or d.get("level")!="5":continue
+                k=(d["block_num"],d["par_num"],d["line_num"])
+                x,y,w,h=(int(d[v]) for v in ("left","top","width","height"))
+                groups.setdefault(k,[]).append((word,offset_x+x/scale,offset_y+y/scale,w/scale,h/scale))
+            lines=[];tokens=[]
+            for words in groups.values():
+                txt=" ".join(w[0] for w in words);x=min(w[1] for w in words);y=min(w[2] for w in words)
+                r=max(w[1]+w[3] for w in words);b=max(w[2]+w[4] for w in words)
+                lines.append((normalize(txt),x,y,r,b))
+                tokens.extend((normalize(w),x,y,x+width,y+height) for w,x,y,width,height in words)
+            return lines,tokens
+        lines,tokens=recognize(path,11)
         text="\n".join(v[0] for v in lines)
+        # The actual installer window on the 1280x800 VM is centered at
+        # (127,85)-(1153,675). OCR the high-contrast enlarged window plus
+        # the observed navigation strip, then map coordinates back.
+        if any(v in text for v in ("instalador titanos","instatador titanos","instalador de titanos","titanos installer")):
+            if (im.width,im.height)==(1280,800):
+                for box,scale,psm in [((125,84,1156,678),2,11),((840,620,1154,678),3,6)]:
+                    l,t,r,b=box
+                    crop=ImageOps.autocontrast(ImageOps.grayscale(im.crop(box))).resize(((r-l)*scale,(b-t)*scale))
+                    with tempfile.NamedTemporaryFile(suffix=".png") as tmp:
+                        crop.save(tmp.name);extra,extra_tokens=recognize(tmp.name,psm,l,t,scale)
+                    lines=extra+lines;tokens=extra_tokens+tokens
+                text="\n".join(v[0] for v in lines)
         (self.out/(name+".txt")).write_text(text+"\n",encoding="utf-8")
-        return (im.width,im.height,lines,text,[(normalize(w), x,y,x+width,y+height) for words in groups.values() for w,x,y,width,height in words])
+        return (im.width,im.height,lines,text,tokens)
     def find(self,state,terms,bottom=False):
         matches=[v for v in state[2] if any(normalize(t) in v[0] for t in terms)]
         if not matches:return None
@@ -148,7 +164,7 @@ class VM:
             if self.proc.poll() is not None:raise RuntimeError("VM encerrada: "+name)
             state=self.ocr(name)
             button=self.button(state,["próximo","avançar","seguinte","next"])
-            if (button and not self.find(state,["error: fatal","key not found"]) and
+            if (button and self.find(state,["instalador titanos","instatador titanos","instalador de titanos","titanos installer"]) and not self.find(state,["error: fatal","key not found"]) and
                 (not content or any(normalize(v) in state[3] for v in content))):
                 print("GUI",name,state[3][:450].replace("\n"," | "),flush=True);return state
             time.sleep(2)
@@ -212,11 +228,11 @@ def install(vm):
             raise RuntimeError("Calamares não apresentou interface; ver 02d")
     vm.next(state)
     state=vm.gui_next("03-localizacao",70,["regiao:","zona:","region:","zone:","mapa","map"]);vm.next(state)
-    state=vm.gui_next("04-teclado",70,["modelo do teclado","modelo de teclado","keyboard model","layout"]);vm.next(state)
+    state=vm.gui_next("04-teclado",70,["modelo do teclado","modelo de teclad","keyboard model","layout","brazilian abnt2"]);vm.next(state)
     state=vm.wait("05-disco",["apagar disco","apagar o disco","erase disk","erase the disk"],90)
     vm.click_label(state,["apagar disco","apagar o disco","erase disk","erase the disk"]);time.sleep(4)
     vm.next(vm.ocr("05-disco-selecionado"))
-    state=vm.gui_next("06-usuario",90,["qual e o seu nome","qual o seu nome","what is your name","escolha uma senha"])
+    state=vm.wait("06-usuario",["qual e o seu nome","qual o seu nome","what is your name","escolha uma senha"],90)
     vm.fill(state,["qual é o seu nome","qual o seu nome","what is your name"],"Teste TitanOS")
     state=vm.ocr("06-nome-preenchido")
     vm.fill(state,["qual nome voce quer usar","what name do you want","nome de usuário"],"tester")

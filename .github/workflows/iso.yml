@@ -115,7 +115,7 @@ jobs:
       - name: Preparar QEMU e gravação
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends qemu-system-x86 ovmf acl python3-pil ffmpeg tesseract-ocr tesseract-ocr-por tesseract-ocr-eng
+          sudo apt-get install -y --no-install-recommends qemu-system-x86 qemu-utils ovmf acl python3-pil ffmpeg tesseract-ocr tesseract-ocr-por tesseract-ocr-eng
           if [[ -c /dev/kvm ]]; then
             sudo setfacl -m "u:$(id -un):rw" /dev/kvm || echo "KVM indisponível, tentando TCG"
           fi
