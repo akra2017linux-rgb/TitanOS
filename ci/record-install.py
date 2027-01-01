@@ -85,7 +85,7 @@ class VM:
         self.qmp("send-key",keys=[{"type":"qcode","data":k} for k in keys],**{"hold-time":80})
         time.sleep(.12)
     def type(self,text):
-        special={" ":"spc","/":"slash","-":"minus",".":"dot","_":"minus"}
+        special={" ":"spc","/":"slash","-":"minus",".":"dot","_":"minus","=":"equal"}
         for ch in text:
             if ch.isupper():self.keys("shift",ch.lower())
             elif ch=="_":self.keys("shift","minus")
@@ -178,8 +178,28 @@ def install(vm):
     # Calamares may open as a separate window. Confirm its own next button.
     try:state=vm.wait("02-instalador",["próximo","avançar","next","seguinte"],45)
     except RuntimeError:
-        vm.keys("alt","f2");vm.type("calamares");vm.keys("ret");time.sleep(12)
-        state=vm.wait("02-instalador",["próximo","avançar","next","seguinte"],40)
+        # The welcome button closed the panel on the previous run, but the
+        # Calamares window never appeared. Launch from a real terminal so any
+        # startup error is captured instead of silently losing the process.
+        vm.keys("alt","f2");time.sleep(3);vm.ocr("02a-executar")
+        vm.type("konsole");vm.keys("ret");time.sleep(12)
+        term=vm.ocr("02b-terminal")
+        if not vm.find(term,["konsole","root@","titanos","terminal"]):
+            raise RuntimeError("Não foi possível confirmar abertura do terminal; ver 02b-terminal")
+        vm.type("calamares -d");vm.keys("ret");time.sleep(18)
+        try:
+            state=vm.wait("02c-calamares-direto",["próximo","avançar","next","seguinte"],60)
+        except RuntimeError:
+            vm.ocr("02d-diagnostico-calamares")
+            # Retry with Qt's X11 backend under the existing Wayland session.
+            # This changes only the test process's environment, never the ISO.
+            vm.keys("ctrl","c");time.sleep(2)
+            vm.type("env QT_QPA_PLATFORM=xcb calamares -d");vm.keys("ret");time.sleep(18)
+            try:
+                state=vm.wait("02e-calamares-xcb",["próximo","avançar","next","seguinte"],70)
+            except RuntimeError:
+                vm.ocr("02f-diagnostico-xcb")
+                raise RuntimeError("Calamares não apresentou interface; ver 02d e 02f para diagnóstico")
     vm.next(state)
     state=vm.wait("03-localizacao",["localização","região","fuso","timezone","region","location"],35);vm.next(state)
     state=vm.wait("04-teclado",["teclado","keyboard"],35);vm.next(state)
