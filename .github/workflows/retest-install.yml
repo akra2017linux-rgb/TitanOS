@@ -1,0 +1,60 @@
+name: Repetir instalação da ISO de teste #5
+on:
+  workflow_dispatch:
+  push:
+    branches: [titanos-0.3-installer-fix]
+    paths: ['.github/workflows/retest-install.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  installation:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 65
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v7
+        with:
+          name: TitanOS-Live-x86_64
+          path: out
+          run-id: 53086847889
+          github-token: ${{ github.token }}
+      - name: Verificar ISO exata da compilação #5
+        working-directory: out
+        run: |
+          shopt -s nullglob
+          images=(titanos-*.iso)
+          [[ ${#images[@]} == 1 ]]
+          sha256sum -c "${images[0]}.sha256"
+          mkdir ../evidence
+          cp "${images[0]}.sha256" ../evidence/iso.sha256
+          echo '9a724bf0ed35e514a2feed7909b2dc8b2e8340db' > ../evidence/iso-commit.txt
+          echo "$GITHUB_SHA" > ../evidence/test-commit.txt
+      - name: Preparar QEMU e gravação
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends qemu-system-x86 qemu-utils ovmf acl python3-pil ffmpeg tesseract-ocr tesseract-ocr-por tesseract-ocr-eng
+          command -v qemu-img
+          if [[ -c /dev/kvm ]]; then
+            sudo setfacl -m "u:$(id -un):rw" /dev/kvm || echo "KVM indisponível, tentando TCG"
+          fi
+      - name: Gravar instalação e primeira utilização na VM descartável
+        run: |
+          set -euo pipefail
+          /usr/bin/python3 -u ci/record-install.py out/titanos-*.iso evidence 2>&1 | tee evidence/teste.log
+      - name: Guardar evidências
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: TitanOS-instalacao-gravacao-real
+          path: |
+            evidence/*.mp4
+            evidence/*.png
+            evidence/*.txt
+            evidence/*.log
+            evidence/*.sha256
+            !evidence/*-record-frame.png
+          if-no-files-found: warn
+          retention-days: 7
