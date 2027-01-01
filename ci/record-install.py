@@ -139,7 +139,7 @@ class VM:
                         crop.save(tmp.name);extra,extra_tokens=recognize(tmp.name,psm,l,t,scale)
                     lines=extra+lines;tokens=extra_tokens+tokens
                 text="\n".join(v[0] for v in lines)
-        if name.startswith(("11-login","13-sistema-instalado")):
+        if name.startswith(("11-login","12-konsole","13-sistema-instalado","15-tty")):
             box=(int(im.width*.06),int(im.height*.08),int(im.width*.94),int(im.height*.90))
             l,t,r,b=box;scale=2
             crop=ImageOps.autocontrast(ImageOps.grayscale(im.crop(box))).resize(((r-l)*scale,(b-t)*scale))
@@ -300,23 +300,56 @@ def install(vm):
     raise RuntimeError("Calamares não confirmou conclusão no limite")
 
 def first_use(vm):
-    state=vm.wait("11-login",["senha","password","iniciar sessão","log in","login","teste titanos"],480)
-    v=vm.find(state,["senha","password"])
-    if v:
-        _,l,t,r,b=v;vm.click((l+r)/2,(t+b)/2,state[0],state[1])
-    vm.type("Titanos2027Demo");vm.keys("ret");time.sleep(45)
+    state=vm.wait("11-login",["senha","password","iniciar sessão","log in","login","teste titanos"],720)
+    if not vm.find(state,["teste titanos","test titanos"]):
+        raise RuntimeError("Login da conta de teste ainda não confirmado")
+    # Actual SDDM screenshot shows the password field beneath Teste TitanOS.
+    if (state[0],state[1])==(1280,800):
+        vm.click(767,489,state[0],state[1])
+    vm.type("Titanos2027Demo");vm.keys("ret")
+    # Prior run reached the branded wallpaper only after >90s. Wait for a
+    # responding graphical terminal, not merely a wallpaper or arbitrary delay.
+    time.sleep(75)
+    terminal=None
+    for phase in range(6):
+        vm.keep_awake(phase)
+        vm.capture(vm.out/f"12-desktop-espera-{phase}.png")
+        vm.keys("alt","f2");time.sleep(6)
+        vm.type("konsole");vm.keys("ret")
+        try:
+            candidate=vm.wait(f"12-konsole-{phase}",["tester@","tester at","tester titanos-test","testerqtitanos-test","testerotitanos-test"],55)
+            if "tester" in candidate[3] and "titanos-test" in candidate[3]:
+                terminal=candidate;break
+        except RuntimeError:
+            pass
+    if terminal is None:
+        # Distinguish an unavailable graphical session from a failed OS boot.
+        # Collect evidence from the installed guest's textual login, no edits.
+        vm.keys("ctrl","alt","f3");time.sleep(12)
+        try:
+            vm.wait("15-tty-login",["login:"],45)
+            vm.type("tester");vm.keys("ret");time.sleep(4)
+            vm.type("Titanos2027Demo");vm.keys("ret");time.sleep(8)
+            for n,cmd in enumerate(("hostnamectl --no-pager","findmnt -n -o SOURCE -T .","whoami","systemctl --user --failed --no-pager","journalctl --user -b -n 30 --no-pager")):
+                vm.type(cmd);vm.keys("ret");time.sleep(7);vm.ocr(f"15-tty-diagnostico-{n}")
+        except RuntimeError as e:
+            print("TTY diagnosis incomplete",e,flush=True)
+        raise RuntimeError("Primeira sessão gráfica não confirmou Konsole; ver diagnóstico TTY e capturas")
     vm.capture(vm.out/"12-primeiro-desktop.png")
-    vm.keys("alt","f2");time.sleep(3);vm.type("konsole");vm.keys("ret");time.sleep(12)
-    vm.type("hostnamectl --no-pager");vm.keys("ret");time.sleep(3)
-    # Avoid typing a literal slash: ABNT2 may map the US slash scancode
-    # differently. The user home should be on the root ext4 partition.
-    vm.type("findmnt -n -o SOURCE -T .");vm.keys("ret");time.sleep(3)
-    vm.type("findmnt -n -o TARGET -T .");vm.keys("ret");time.sleep(2)
-    vm.type("whoami");vm.keys("ret");time.sleep(3)
+    for cmd in ("hostnamectl --no-pager","findmnt -n -o SOURCE -T .","findmnt -n -o TARGET -T .","whoami"):
+        vm.type(cmd);vm.keys("ret");time.sleep(4)
     state=vm.ocr("13-sistema-instalado")
-    if not ("titanos" in state[3] and "/dev/vda" in state[3] and "tester" in state[3]):raise RuntimeError("Não confirmou TitanOS instalado em disco na tela")
-    vm.keys("alt","f2");time.sleep(3);vm.type("dolphin");vm.keys("ret");time.sleep(15)
-    vm.capture(vm.out/"14-dolphin.png")
+    if not ("titanos" in state[3] and ("/dev/vda" in state[3] or "/dev/vda2" in state[3]) and "tester" in state[3]):
+        raise RuntimeError("Não confirmou TitanOS instalado em disco na tela")
+    # Launch Dolphin from confirmed Konsole; wait for its actual window.
+    vm.type("dolphin");vm.keys("ret")
+    state=vm.wait("14-dolphin",["locais","places","documentos","downloads"],120)
+    if not vm.find(state,["locais","places","documentos","downloads"]):
+        raise RuntimeError("Dolphin não confirmado visualmente")
+    vm.capture(vm.out/"14-dolphin-confirmado.png")
+    vm.keys("alt","f4");time.sleep(4)
+    vm.keys("alt","f4");time.sleep(4)
+    vm.capture(vm.out/"16-desktop-final.png")
     print("PASS: KDE e terminal em boot de disco sem ISO; Dolphin aberto",flush=True)
 
 def main():
