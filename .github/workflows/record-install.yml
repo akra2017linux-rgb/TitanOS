@@ -1,0 +1,47 @@
+name: Gravação real — instalação TitanOS (VM descartável)
+on:
+  push:
+    branches: [record-titanos-install]
+    paths: ['ci/record-install.py','.github/workflows/record-install.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  record:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Baixar e verificar exatamente a ISO 0.3 publicada
+        run: |
+          mkdir -p iso evidence
+          gh release download v0.3-preview.20261231 --repo akra2017linux-rgb/TitanOS --pattern 'titanos-2026.12.31-x86_64.iso' --dir iso
+          (cd iso; printf '%s  %s\n' '0cf7d940f14e8cf9a95ce0bbdd7134152650d6f80aa3dbd3d417322f24d6af79' 'titanos-2026.12.31-x86_64.iso' | sha256sum -c)
+      - name: Preparar QEMU, OCR e gravador
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends qemu-system-x86 qemu-utils ovmf acl ffmpeg tesseract-ocr tesseract-ocr-por python3-pil
+          if [[ -c /dev/kvm ]]; then sudo setfacl -m "u:$(id -un):rw" /dev/kvm || true; fi
+          /usr/bin/python3 -m py_compile ci/record-install.py
+      - name: Gravar o boot, instalar no disco virtual e tentar primeiro uso real
+        shell: bash
+        run: |
+          set -euo pipefail
+          /usr/bin/python3 -u ci/record-install.py iso/titanos-2026.12.31-x86_64.iso evidence 2>&1 | tee evidence/teste.log
+      - name: Guardar gravações e evidências mesmo se a instalação falhar
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: TitanOS-instalacao-gravacao-real
+          path: |
+            evidence/*.mp4
+            evidence/*.png
+            evidence/*.txt
+            evidence/*.log
+            !evidence/*-record-frame.png
+          if-no-files-found: warn
+          retention-days: 7
