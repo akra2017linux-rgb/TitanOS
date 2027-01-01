@@ -299,6 +299,47 @@ def install(vm):
         time.sleep(12)
     raise RuntimeError("Calamares não confirmou conclusão no limite")
 
+def wait_panel(vm, name, seconds=270):
+    """Require the desktop clock in the actual bottom taskbar."""
+    end=time.monotonic()+seconds
+    phase=0
+    while time.monotonic()<end:
+        vm.keep_awake(phase);phase+=1
+        state=vm.ocr(name)
+        with Image.open(vm.out/(name+".png")) as full:
+            box=(int(full.width*.90625),int(full.height*.9375),int(full.width*.96875),full.height)
+            crop=ImageOps.autocontrast(ImageOps.grayscale(full.crop(box))).resize((320,200))
+            with tempfile.NamedTemporaryFile(suffix=".png") as tmp:
+                crop.save(tmp.name)
+                clock=subprocess.check_output(["tesseract",tmp.name,"stdout","-l","por+eng","--psm","6"],stderr=subprocess.DEVNULL,text=True)
+        if re.search(r"\b\d{1,2}:\d{2}\b",clock) and re.search(r"\d{2}/\d{2}/\d{4}",clock):
+            return state
+        time.sleep(12)
+    raise RuntimeError("Painel do Plasma não confirmado pela leitura da barra inferior")
+
+def independent_desktop_checks(vm):
+    # The 1280×800 panel from two actual installed-session recordings has
+    # Dolphin pinned at (172,779). Only click after the real panel is visible.
+    panel=wait_panel(vm,"12-painel-pronto")
+    vm.capture(vm.out/"12-painel-pronto.png")
+    if (panel[0],panel[1])==(1280,800):
+        vm.click(172,779,1280,800);time.sleep(8)
+        try:
+            vm.wait("12-dolphin-direto",["locais","places","documentos","downloads"],90)
+            print("Dolphin aberto diretamente pelo painel; conferir captura",flush=True)
+            vm.keys("alt","f4");time.sleep(5)
+        except RuntimeError:
+            print("Dolphin via painel não confirmado; verificar captura",flush=True)
+    # Verify the native lock before any KRunner-dependent steps.
+    vm.keys("meta_l","l");time.sleep(15);vm.keep_awake(0);time.sleep(5)
+    state=vm.wait("12-bloqueio-instalado",["desbloquear","unlock","senha","password"],60)
+    vm.capture(vm.out/"12-bloqueio-instalado.png")
+    if not vm.find(state,["teste titanos","tester"]):
+        raise RuntimeError("Tela de bloqueio não confirmou a conta instalada")
+    vm.type("Titanos2027Demo");vm.keys("ret")
+    wait_panel(vm,"12-desbloqueado",110)
+    print("Bloqueio e retorno ao painel da sessão instalada confirmados por captura",flush=True)
+
 def first_use(vm):
     state=vm.wait("11-login",["senha","password","iniciar sessão","log in","login","teste titanos"],720)
     if not vm.find(state,["teste titanos","test titanos"]):
@@ -310,6 +351,10 @@ def first_use(vm):
     # Prior run reached the branded wallpaper only after >90s. Wait for a
     # responding graphical terminal, not merely a wallpaper or arbitrary delay.
     time.sleep(75)
+    try:
+        independent_desktop_checks(vm)
+    except RuntimeError as e:
+        print("Verificação independente:",e,flush=True)
     terminal=None
     for phase in range(6):
         vm.keep_awake(phase)
@@ -330,13 +375,13 @@ def first_use(vm):
             vm.wait("15-tty-login",["login:"],45)
             vm.type("tester");vm.keys("ret");time.sleep(4)
             vm.type("Titanos2027Demo");vm.keys("ret");time.sleep(8)
-            for n,cmd in enumerate(("hostnamectl --no-pager","findmnt -n -o SOURCE -T .","whoami","systemctl --user --failed --no-pager","journalctl --user -b -n 30 --no-pager")):
+            for n,cmd in enumerate(("hostnamectl status","findmnt -n -o SOURCE -T .","whoami","systemctl --user --failed --no-pager","systemctl --user status plasma-krunner.service --no-pager","systemctl --user status plasma-ksplash.service --no-pager","journalctl --user -b -n 30 --no-pager")):
                 vm.type(cmd);vm.keys("ret");time.sleep(7);vm.ocr(f"15-tty-diagnostico-{n}")
         except RuntimeError as e:
             print("TTY diagnosis incomplete",e,flush=True)
         raise RuntimeError("Primeira sessão gráfica não confirmou Konsole; ver diagnóstico TTY e capturas")
     vm.capture(vm.out/"12-primeiro-desktop.png")
-    for cmd in ("hostnamectl --no-pager","findmnt -n -o SOURCE -T .","findmnt -n -o TARGET -T .","whoami"):
+    for cmd in ("hostnamectl status","findmnt -n -o SOURCE -T .","findmnt -n -o TARGET -T .","whoami"):
         vm.type(cmd);vm.keys("ret");time.sleep(4)
     state=vm.ocr("13-sistema-instalado")
     if not ("titanos" in state[3] and ("/dev/vda" in state[3] or "/dev/vda2" in state[3]) and "tester" in state[3]):
