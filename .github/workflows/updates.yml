@@ -26,7 +26,7 @@ jobs:
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/titanos-updates"
           docker run --rm -v "$GITHUB_WORKSPACE:/source:ro" -v "$RUNNER_TEMP/titanos-updates:/out" archlinux:base bash -euc '
-              pacman -Syu --noconfirm --needed base-devel gnupg python curl
+              pacman -Syu --noconfirm --needed base-devel gnupg python curl noto-fonts
               bash /source/ci/test-updates.sh /source /out
             ' 2>&1 | tee "$RUNNER_TEMP/titanos-updates/ci.log"
       - name: Guardar evidências experimentais
