@@ -1,0 +1,11 @@
+# RASCUNHO DESATIVADO. NÃO copiar para /etc/pacman.conf antes de configurar
+# hospedagem, testar as assinaturas e validar a integração na VM.
+# Manter repositórios oficiais Arch ativos. Ativar apenas um canal TitanOS.
+#
+# [titanos-stable]
+# SigLevel = Required TrustedOnly
+# Server = https://repositorio.exemplo.invalid/stable/$arch
+#
+# [titanos-testing]
+# SigLevel = Required TrustedOnly
+# Server = https://repositorio.exemplo.invalid/testing/$arch

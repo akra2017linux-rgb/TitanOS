@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Central de Atualizações do TitanOS
+Comment=Consultar e atualizar pacotes do sistema
+Exec=/usr/bin/python /usr/lib/titanos/updates/central.py
+Icon=system-software-update
+Categories=System;Settings;
+Terminal=false
