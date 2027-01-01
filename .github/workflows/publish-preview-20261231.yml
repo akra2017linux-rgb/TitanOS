@@ -1,0 +1,75 @@
+name: Publicar pré-release TitanOS 0.3 (ISO testada)
+on:
+  push:
+    branches: [publish-titanos-0.3-preview-20261231]
+    paths: [.github/workflows/publish-preview-20261231.yml]
+permissions:
+  actions: read
+  contents: write
+concurrency:
+  group: titanos-preview-20261231
+  cancel-in-progress: false
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: akra2017linux-rgb/TitanOS
+      SOURCE_RUN: '52984576470'
+      SOURCE_COMMIT: 31914474b8ddc970f418668b3474aed857a638a0
+      RELEASE_TAG: v0.3-preview.20261231
+      EXPECTED_SHA256: 0cf7d940f14e8cf9a95ce0bbdd7134152650d6f80aa3dbd3d417322f24d6af79
+      ISO_NAME: titanos-2026.12.31-x86_64.iso
+    steps:
+      - name: Conferir origem e baixar o artefato da execução aprovada
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh api "repos/$GH_REPO/actions/runs/$SOURCE_RUN" |
+            jq -e --arg sha "$SOURCE_COMMIT" '.head_sha == $sha and .status == "completed" and .conclusion == "success"' >/dev/null
+          gh api "repos/$GH_REPO/actions/runs/$SOURCE_RUN/artifacts" |
+            jq -e '.artifacts | any(.id == 18338014578 and .name == "TitanOS-Live-x86_64" and .expired == false)' >/dev/null
+          if gh release view "$RELEASE_TAG" --repo "$GH_REPO" >/dev/null 2>&1; then
+            echo "Pré-release já existe; nenhuma alteração realizada."
+            exit 1
+          fi
+          mkdir -p "$RUNNER_TEMP/titanos-release"
+          gh run download "$SOURCE_RUN" --repo "$GH_REPO" --name TitanOS-Live-x86_64 --dir "$RUNNER_TEMP/titanos-release"
+      - name: Conferir a ISO exata e preparar notas
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/titanos-release"
+          test -f "$ISO_NAME"
+          size="$(stat -c %s "$ISO_NAME")"
+          test "$size" -eq 2128805888
+          test "$size" -lt 2147483648
+          printf '%s  %s\n' "$EXPECTED_SHA256" "$ISO_NAME" > verified.sha256
+          sha256sum -c verified.sha256
+          mv verified.sha256 "$ISO_NAME.sha256"
+          cat > release-notes.md <<'EOF'
+          ## TitanOS 0.3 — pré-release experimental
+
+          Esta é a mesma ISO testada na execução #4 do GitHub Actions, commit 31914474b8ddc970f418668b3474aed857a638a0. Não é uma nova compilação.
+
+          - KDE Plasma com identidade visual do TitanOS e português do Brasil.
+          - Inicialização Live em BIOS: Plasma em 57 segundos.
+          - Inicialização Live em UEFI: Plasma em 59 segundos.
+          - Integridade da ISO confirmada por SHA-256.
+
+          **Atenção:** versão em desenvolvimento. A instalação em disco, o dual boot e a compatibilidade com hardware físico ainda não foram validados. Experimente primeiro em máquina virtual sem discos pessoais anexados.
+
+          [Testes e capturas reais](https://github.com/akra2017linux-rgb/TitanOS/actions/runs/52984576470)
+
+          Para verificar a integridade: `sha256sum -c titanos-2026.12.31-x86_64.iso.sha256`.
+          EOF
+      - name: Publicar a pré-release com ISO e checksum
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/titanos-release"
+          gh release create "$RELEASE_TAG" "$ISO_NAME" "$ISO_NAME.sha256" \
+            --repo "$GH_REPO" --target "$SOURCE_COMMIT" --prerelease --latest=false \
+            --title "TitanOS 0.3 Preview — 31/12/2026" --notes-file release-notes.md
+          gh release view "$RELEASE_TAG" --repo "$GH_REPO" --json tagName,isPrerelease,isDraft,url,assets
