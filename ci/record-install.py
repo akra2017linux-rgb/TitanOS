@@ -351,6 +351,9 @@ def first_use(vm):
     vm.keys("alt","f4");time.sleep(4)
     vm.capture(vm.out/"16-desktop-final.png")
     print("PASS: KDE e terminal em boot de disco sem ISO; Dolphin aberto",flush=True)
+    # Native KDE greeter: no replacement authentication code, no disabled lock.
+    vm.keys("meta_l","l");time.sleep(15);vm.keep_awake(1);time.sleep(5)
+    vm.ocr("17-bloqueio-instalado")
 
 def main():
     parser=argparse.ArgumentParser();parser.add_argument("iso",type=Path);parser.add_argument("out",type=Path);args=parser.parse_args()
@@ -360,7 +363,16 @@ def main():
         subprocess.run(["qemu-img","create","-f","qcow2",str(disk),"40G"],check=True)
         shutil.copyfile("/usr/share/OVMF/OVMF_VARS_4M.fd",nvram)
         vm=VM(args.iso.resolve(),disk,out,nvram,"01-live-instalacao")
-        try:install(vm)
+        try:
+            install(vm)
+            # Capture the actual Plasma lockscreen only after completion, so
+            # the deliberately locked Live root is never needed again.
+            try:
+                vm.keys("meta_l","l");time.sleep(15)
+                vm.keep_awake(0);time.sleep(5)
+                vm.ocr("10a-bloqueio-live")
+            except Exception as e:
+                print("Captura opcional de bloqueio Live:",e,flush=True)
         finally:vm.close()
         vm=VM(None,disk,out,nvram,"02-primeiro-uso")
         try:first_use(vm)

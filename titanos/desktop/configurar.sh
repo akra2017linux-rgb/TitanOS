@@ -63,7 +63,7 @@ cat > "$conf/kscreenlockerrc" <<'EOF'
 WallpaperPlugin=org.kde.image
 
 [Greeter][Wallpaper][org.kde.image][General]
-Image=file:///usr/share/wallpapers/TitanOS/aurora.jpg
+Image=file:///usr/share/wallpapers/TitanOS/bloqueio.jpg
 EOF
 cat > "$conf/plasma-welcomerc" <<'EOF'
 [General]
@@ -175,6 +175,7 @@ rm -f /usr/lib/qt6/plugins/kf6/kded/kded_plasma_welcome.so
 test -x /usr/bin/calamares
 test -x /usr/bin/plasma-apply-wallpaperimage
 test -r /usr/share/wallpapers/TitanOSHorizonte/contents/images/1672x941.jpg
+test -r /usr/share/wallpapers/TitanOS/bloqueio.jpg
 python -c 'from PyQt6.QtWidgets import QApplication'
 ldconfig
 EOF

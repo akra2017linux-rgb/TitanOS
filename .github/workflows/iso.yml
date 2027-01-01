@@ -93,7 +93,7 @@ jobs:
     needs: build
     if: github.ref == 'refs/heads/titanos-0.3-installer-fix'
     runs-on: ubuntu-24.04
-    timeout-minutes: 65
+    timeout-minutes: 100
     steps:
       - uses: actions/checkout@v6
         with:

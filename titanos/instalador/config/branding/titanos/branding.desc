@@ -26,8 +26,11 @@ style:
     SidebarTextCurrent: "#061725"
     SidebarBackgroundCurrent: "#49E7DB"
 
-# Calamares 3.4 requires a slideshow key, including for widget branding.
-# A real existing local image avoids introducing a QML runtime dependency.
-slideshow: [ "titanos.png" ]
+# Slideshow de imagens reais durante a cópia dos arquivos (sem dependência de rede).
+slideshow:
+    - slide-01.jpg
+    - slide-02.jpg
+    - slide-03.jpg
+    - slide-04.jpg
 uploadServer:
     type: none
