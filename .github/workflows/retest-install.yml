@@ -58,3 +58,5 @@ jobs:
             !evidence/*-record-frame.png
           if-no-files-found: warn
           retention-days: 7
+
+# Replay build #5 with improved OCR tested on actual installer screenshots.
