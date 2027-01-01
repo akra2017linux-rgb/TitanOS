@@ -38,7 +38,7 @@ class VM:
               "-boot","order=d" if iso else "order=c",
               "-serial",f"file:{out}/{segment}-serial.log","-monitor","none",
               "-qmp",f"unix:{self.socketpath},server=on,wait=off"]
-        if iso:args += ["-cdrom",str(iso)]
+        if iso:args += ["-smbios","type=1,product=TitanOS-CI","-cdrom",str(iso)]
         print("VM",segment,"QEMU private, disposable disk only",flush=True)
         self.proc=subprocess.Popen(args,stdout=self.log,stderr=self.log)
         self.sock=socket.socket(socket.AF_UNIX,socket.SOCK_STREAM);self.sock.settimeout(25)
@@ -160,10 +160,15 @@ class VM:
         self.stream.close();self.sock.close();self.log.close();self.fflog.close()
 
 def install(vm):
-    serial=vm.out/"live-serial.log"
+    serial=vm.out/(vm.segment+"-serial.log")
     until=time.monotonic()+600
     while time.monotonic()<until:
         if serial.exists() and "TITANOS_PLASMA uefi" in serial.read_text(errors="replace"):break
+        # The original recording shows Plasma even without the serial marker.
+        # Require the actual welcome panel, rather than a guessed boot timeout.
+        observed=vm.ocr("01-boot-check")
+        if vm.find(observed,["que bom ter voce aqui","escolha uma paisagem"]) and vm.find(observed,["instalar titanos"]):
+            print("Live desktop confirmed visually by its welcome controls",flush=True);break
         if vm.proc.poll() is not None:raise RuntimeError("Falha de boot Live")
         time.sleep(3)
     else:raise RuntimeError("KDE Plasma não iniciou")
