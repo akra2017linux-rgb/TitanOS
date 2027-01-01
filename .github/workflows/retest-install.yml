@@ -10,7 +10,7 @@ permissions:
 jobs:
   installation:
     runs-on: ubuntu-24.04
-    timeout-minutes: 85
+    timeout-minutes: 100
     steps:
       - uses: actions/checkout@v6
         with:
@@ -64,3 +64,5 @@ jobs:
 # Replay after validating exact Install button coordinates on real expanded summary.
 
 # Final replay with guest tablet keepalive and minute-by-minute progress evidence.
+
+# Validate the first installed Plasma session and Dolphin, collect TTY diagnostics on failure.
