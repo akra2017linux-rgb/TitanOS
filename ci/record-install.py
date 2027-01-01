@@ -127,13 +127,20 @@ class VM:
         # the observed navigation strip, then map coordinates back.
         if any(v in text for v in ("instalador titanos","instatador titanos","instalador de titanos","titanos installer")):
             if (im.width,im.height)==(1280,800):
-                for box,scale,psm in [((125,84,1156,678),2,11),((840,620,1154,678),3,6)]:
+                for box,scale,psm in [((125,50,1156,710),2,11),((840,620,1154,678),3,6),((840,655,1154,707),3,6)] + ([((300,210,980,610),3,11)] if name.startswith("08") else []):
                     l,t,r,b=box
                     crop=ImageOps.autocontrast(ImageOps.grayscale(im.crop(box))).resize(((r-l)*scale,(b-t)*scale))
                     with tempfile.NamedTemporaryFile(suffix=".png") as tmp:
                         crop.save(tmp.name);extra,extra_tokens=recognize(tmp.name,psm,l,t,scale)
                     lines=extra+lines;tokens=extra_tokens+tokens
                 text="\n".join(v[0] for v in lines)
+        if name.startswith(("11-login","13-sistema-instalado")):
+            box=(int(im.width*.06),int(im.height*.08),int(im.width*.94),int(im.height*.90))
+            l,t,r,b=box;scale=2
+            crop=ImageOps.autocontrast(ImageOps.grayscale(im.crop(box))).resize(((r-l)*scale,(b-t)*scale))
+            with tempfile.NamedTemporaryFile(suffix=".png") as tmp:
+                crop.save(tmp.name);extra,extra_tokens=recognize(tmp.name,11,l,t,scale)
+            lines=extra+lines;tokens=extra_tokens+tokens;text="\n".join(v[0] for v in lines)
         (self.out/(name+".txt")).write_text(text+"\n",encoding="utf-8")
         return (im.width,im.height,lines,text,tokens)
     def find(self,state,terms,bottom=False):
@@ -155,7 +162,7 @@ class VM:
         _,l,t,r,b=v;self.click((l+r)/2,(t+b)/2,state[0],state[1])
     def button(self,state,terms):
         # Match a real bottom navigation label, not a substring of debug logs.
-        candidates=[v for v in state[4] if v[2]>state[1]*.55 and
+        candidates=[v for v in state[4] if v[2]>state[1]*.75 and v[1]>state[0]*.67 and
             any(re.fullmatch(r"[ &<>|]*"+re.escape(normalize(t))+r"[ &<>|]*",v[0]) for t in terms)]
         return max(candidates,key=lambda v:(v[2],v[1])) if candidates else None
     def gui_next(self,name,seconds=100,content=()):
@@ -163,7 +170,7 @@ class VM:
         while time.monotonic()<end:
             if self.proc.poll() is not None:raise RuntimeError("VM encerrada: "+name)
             state=self.ocr(name)
-            button=self.button(state,["próximo","avançar","seguinte","next"])
+            button=self.button(state,["próximo","preximo","avançar","seguinte","next"])
             if (button and self.find(state,["instalador titanos","instatador titanos","instalador de titanos","titanos installer"]) and not self.find(state,["error: fatal","key not found"]) and
                 (not content or any(normalize(v) in state[3] for v in content))):
                 print("GUI",name,state[3][:450].replace("\n"," | "),flush=True);return state
@@ -174,7 +181,7 @@ class VM:
         if not v:raise RuntimeError("Botão não confirmado: "+",".join(terms))
         _,l,t,r,b=v;self.click((l+r)/2,(t+b)/2,state[0],state[1])
     def next(self,state):
-        self.press_button(state,["próximo","avançar","seguinte","next"]);time.sleep(4)
+        self.press_button(state,["próximo","preximo","avançar","seguinte","next"]);time.sleep(4)
     def fill(self,state,terms,value):
         v=self.find(state,terms)
         if not v:raise RuntimeError("Campo não encontrado: "+",".join(terms))
@@ -248,9 +255,21 @@ def install(vm):
     vm.next(state)
     state=vm.wait("07-resumo",["resumo","summary","apagar disco","erase disk"],75)
     # Only the qcow2 created in main() is writable; require the summary button.
+    if "/dev/vda" not in state[3] or "40,00 gib" not in state[3]:
+        raise RuntimeError("Resumo não confirmou o disco virtual de 40 GiB")
     vm.press_button(state,["instalar","install"]);time.sleep(5)
-    state=vm.wait("08-confirmacao",["instalar agora","install now"],45)
-    vm.click_label(state,["instalar agora","install now"],True)
+    state=vm.wait("08-confirmacao",["instalar agora","install now"],70)
+    # The dialog's control must be recognized as two adjacent words rather
+    # than accidentally clicking the surrounding summary text.
+    pairs=[]
+    for a in state[4]:
+        for b in state[4]:
+            if (a[0],b[0]) in (("instalar","agora"),("install","now")) and abs(a[2]-b[2])<14 and 0<=b[1]-a[3]<35:
+                pairs.append((a,b))
+    if not pairs:raise RuntimeError("Botão de confirmação não reconhecido; ver 08")
+    a,b=max(pairs,key=lambda pair:pair[0][2])
+    vm.click((a[1]+b[3])/2,(a[2]+a[4])/2,state[0],state[1])
+    time.sleep(5)
     end=time.monotonic()+2100
     while time.monotonic()<end:
         state=vm.ocr("09-progresso")
@@ -263,17 +282,18 @@ def install(vm):
     raise RuntimeError("Calamares não confirmou conclusão no limite")
 
 def first_use(vm):
-    state=vm.wait("11-login",["senha","password","iniciar sessão","log in","login"],360)
+    state=vm.wait("11-login",["senha","password","iniciar sessão","log in","login","teste titanos"],480)
     v=vm.find(state,["senha","password"])
     if v:
         _,l,t,r,b=v;vm.click((l+r)/2,(t+b)/2,state[0],state[1])
-    vm.type("Titanos2027Demo");vm.keys("ret");time.sleep(25)
+    vm.type("Titanos2027Demo");vm.keys("ret");time.sleep(45)
     vm.capture(vm.out/"12-primeiro-desktop.png")
     vm.keys("alt","f2");time.sleep(3);vm.type("konsole");vm.keys("ret");time.sleep(12)
     vm.type("cat /etc/os-release");vm.keys("ret");time.sleep(2)
-    vm.type("findmnt /");vm.keys("ret");time.sleep(3)
+    vm.type("findmnt -n -o SOURCE /");vm.keys("ret");time.sleep(3)
+    vm.type("whoami");vm.keys("ret");time.sleep(3)
     state=vm.ocr("13-sistema-instalado")
-    if not ("titanos" in state[3] and "/dev/vda" in state[3]):raise RuntimeError("Não confirmou TitanOS instalado em disco na tela")
+    if not ("titanos" in state[3] and "/dev/vda" in state[3] and "tester" in state[3]):raise RuntimeError("Não confirmou TitanOS instalado em disco na tela")
     vm.keys("alt","f2");time.sleep(3);vm.type("dolphin");vm.keys("ret");time.sleep(15)
     vm.capture(vm.out/"14-dolphin.png")
     print("PASS: KDE e terminal em boot de disco sem ISO; Dolphin aberto",flush=True)
