@@ -35,6 +35,7 @@ jobs:
         with:
           name: TitanOS-0.4-update-test-evidence
           path: |
+            ${{ runner.temp }}/titanos-updates/wallpaper-selector.png
             ${{ runner.temp }}/titanos-updates/result.txt
             ${{ runner.temp }}/titanos-updates/pkg-versions.txt
             ${{ runner.temp }}/titanos-updates/updates-before.txt

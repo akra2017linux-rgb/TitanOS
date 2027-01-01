@@ -106,7 +106,7 @@ for (const panel of panels()) {
 }
 EOF
 # Os quatro fundos também aparecem na seleção nativa do Plasma.
-for item in 'horizonte:Horizonte glacial' 'aurora:Aurora violeta' 'crepusculo:Crepúsculo dourado' 'eclipse:Eclipse anular'; do
+for item in 'horizonte:Horizonte glacial' 'aurora:Aurora violeta' 'crepusculo:Crepúsculo dourado' 'eclipse:Eclipse anular' 'safira:Nebulosa safira' 'rubra:Aurora rubra' 'esmeralda:Oásis esmeralda' 'orbital:Cidade orbital' 'cobre:Dunas de cobre' 'prisma:Anel prismático' 'opala:Céu de opala' 'prata:Mar de prata'; do
     key=${item%%:*}
     dir="$share/wallpapers/TitanOS${key^}"
     mkdir -p "$dir/contents/images"

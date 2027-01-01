@@ -6,14 +6,18 @@ import sys
 from PyQt6.QtCore import QProcess, QSize, Qt
 from PyQt6.QtGui import QIcon, QKeySequence, QPixmap, QShortcut
 from PyQt6.QtWidgets import (
-    QApplication, QButtonGroup, QDialog, QHBoxLayout, QLabel,
+    QApplication, QButtonGroup, QDialog, QGridLayout, QHBoxLayout, QLabel,
     QMessageBox, QPushButton, QToolButton, QVBoxLayout,
 )
 
 FUNDO = Path("/usr/share/wallpapers/TitanOS")
 LOGO = "/usr/share/pixmaps/titanos.png"
 TEMAS = {"horizonte": "Horizonte glacial", "aurora": "Aurora violeta",
-         "crepusculo": "Crepúsculo dourado", "eclipse": "Eclipse anular"}
+         "crepusculo": "Crepúsculo dourado", "eclipse": "Eclipse anular",
+         "safira": "Nebulosa safira", "rubra": "Aurora rubra",
+         "esmeralda": "Oásis esmeralda", "orbital": "Cidade orbital",
+         "cobre": "Dunas de cobre", "prisma": "Anel prismático",
+         "opala": "Céu de opala", "prata": "Mar de prata"}
 
 
 class BoasVindas(QDialog):
@@ -49,13 +53,13 @@ class BoasVindas(QDialog):
         header.addWidget(logo)
         header.addWidget(QLabel("TitanOS", objectName="produto"))
         header.addStretch()
-        header.addWidget(QLabel("0.3   /   SESSÃO LIVE", objectName="edicao"))
+        header.addWidget(QLabel("0.4   /   SESSÃO LIVE", objectName="edicao"))
         layout.addLayout(header)
         layout.addSpacing(5)
         layout.addWidget(QLabel("Que bom ter você aqui!", objectName="titulo"))
         layout.addWidget(QLabel("Escolha uma paisagem para sua área de trabalho.", objectName="descricao"))
-        row = QHBoxLayout()
-        row.setSpacing(10)
+        grid = QGridLayout()
+        grid.setSpacing(8)
         self.group = QButtonGroup(self)
         self.buttons = {}
         self.aplicador = QProcess(self)
@@ -63,20 +67,20 @@ class BoasVindas(QDialog):
         self.aplicador.errorOccurred.connect(self.erro)
         self.atual = "horizonte"
         self.escolha = self.atual
-        for chave, nome in TEMAS.items():
+        for indice, (chave, nome) in enumerate(TEMAS.items()):
             button = QToolButton()
             button.setText(nome)
             button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextUnderIcon)
             button.setCheckable(True)
             button.setIcon(QIcon(str(FUNDO / (chave + ".jpg"))))
-            button.setIconSize(QSize(142, 80))
-            button.setFixedSize(158, 122)
+            button.setIconSize(QSize(132, 74))
+            button.setFixedSize(152, 106)
             button.clicked.connect(lambda _checked, c=chave: self.aplicar(c))
             self.buttons[chave] = button
             self.group.addButton(button)
-            row.addWidget(button)
+            grid.addWidget(button, indice // 4, indice % 4)
         self.buttons[self.atual].setChecked(True)
-        layout.addLayout(row)
+        layout.addLayout(grid)
         self.estado = QLabel("Português do Brasil    •    Teclado ABNT2    •    Horário de Brasília",
                              objectName="aviso")
         layout.addWidget(self.estado)

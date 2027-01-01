@@ -53,6 +53,12 @@ pacman -Q titanos-branding titanos-wallpapers titanos-release titanos-update-cen
 test "$(pacman -Q titanos-release | awk '{print $2}')" = '0.4.0-1'
 test -r /usr/share/wallpapers/TitanOS/horizonte.jpg
 test -e /usr/share/wallpapers/TitanOSHorizonte/contents/images/1672x941.jpg
+# All original and new wallpapers must be registered and their images readable.
+for key in horizonte aurora crepusculo eclipse safira rubra esmeralda orbital cobre prisma opala prata; do
+    test -r "/usr/share/wallpapers/TitanOS/$key.jpg"
+    test -e "/usr/share/wallpapers/TitanOS${key^}/contents/images/1672x941.jpg"
+    test -r "/usr/share/wallpapers/TitanOS${key^}/metadata.json"
+done
 # Create an ordinary user's file; it must survive the package upgrade.
 runuser -u builder -- sh -c 'printf "%s\n" "arquivo pessoal" > "$HOME/titanos-user-file.txt"'
 publish_test v2
@@ -76,6 +82,26 @@ w.refresh()
 assert w.table.rowCount()==2 and not w.install_btn.isEnabled()
 print("Qt demo: 2 sample updates, privileged action disabled")
 PY
+runuser -u builder -- env QT_QPA_PLATFORM=offscreen TITANOS_SOURCE="$src" python - <<'PY_WALL'
+import os, sys
+sys.path.insert(0,os.environ["TITANOS_SOURCE"]+"/titanos/desktop")
+from PyQt6.QtWidgets import QApplication
+from inicio import BoasVindas, TEMAS
+app=QApplication([])
+w=BoasVindas()
+w.show()
+app.processEvents()
+assert len(TEMAS) == len(w.buttons) == 12
+assert all(not b.icon().isNull() for b in w.buttons.values())
+assert w.width() <= 1024 and w.height() <= 700, (w.width(),w.height())
+assert w.grab().save("/tmp/titanos-wallpapers.png")
+print("KDE wallpaper selector: 12 themes, all icons loaded", w.width(), w.height())
+PY_WALL
+cp /tmp/titanos-wallpapers.png "$out/wallpaper-selector.png"
+for key in horizonte aurora crepusculo eclipse safira rubra esmeralda orbital cobre prisma opala prata; do
+    test -r "/usr/share/wallpapers/TitanOS/$key.jpg"
+    test -e "/usr/share/wallpapers/TitanOS${key^}/contents/images/1672x941.jpg"
+done
 # A tampered package cannot pass signature verification.
 pkg=$(find "$repo" -name 'titanos-release-0.4.0-2-*.pkg.tar.zst' -print -quit)
 cp "$pkg" "$out/tampered.pkg"
