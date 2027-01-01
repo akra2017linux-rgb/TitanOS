@@ -1,0 +1,111 @@
+name: Demonstração real do desktop Live
+on:
+  workflow_dispatch:
+  push:
+    branches: [titanos-0.3-installer-fix]
+    paths: ['.github/workflows/demo-desktop.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  demo:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v7
+        with:
+          name: TitanOS-Live-x86_64
+          path: out
+          run-id: 53124642415
+          github-token: ${{ github.token }}
+      - name: Validar ISO de teste visual
+        working-directory: out
+        run: |
+          shopt -s nullglob
+          images=(titanos-*.iso)
+          [[ ${#images[@]} == 1 ]]
+          sha256sum -c "${images[0]}.sha256"
+          echo '0d80a5b3cdb7871bee7ac4bd2ebaabacf224ce3b5d300ad99ec6e8b3a4f22af9  '"${images[0]}" | sha256sum -c -
+          mkdir ../evidence
+          cp "${images[0]}.sha256" ../evidence/iso.sha256
+          echo '1ad6ecf24547f6dd27e2eafd50ffdb2ba8a9dbaf' > ../evidence/iso-commit.txt
+      - name: Preparar QEMU e gravação
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends qemu-system-x86 qemu-utils ovmf acl python3-pil ffmpeg tesseract-ocr tesseract-ocr-por tesseract-ocr-eng
+          if [[ -c /dev/kvm ]]; then sudo setfacl -m "u:$(id -un):rw" /dev/kvm || :; fi
+      - name: Gravar uso real do desktop Live sem rede ou discos reais
+        run: |
+          set -euo pipefail
+          cat > demo-desktop.py <<'PY'
+          import importlib.util
+          import shutil
+          import subprocess
+          import tempfile
+          import time
+          from pathlib import Path
+          
+          spec=importlib.util.spec_from_file_location("record_install","ci/record-install.py")
+          module=importlib.util.module_from_spec(spec)
+          spec.loader.exec_module(module)
+          out=Path("evidence").resolve()
+          iso=next(Path("out").glob("titanos-*.iso")).resolve()
+          with tempfile.TemporaryDirectory() as td:
+              disk=Path(td)/"blank.qcow2"
+              nvram=Path(td)/"vars.fd"
+              subprocess.run(["qemu-img","create","-f","qcow2",str(disk),"10G"],check=True)
+              shutil.copyfile("/usr/share/OVMF/OVMF_VARS_4M.fd",nvram)
+              vm=module.VM(iso,disk,out,nvram,"desktop-live")
+              try:
+                  state=vm.wait("01-boas-vindas",["que bom ter voce aqui","escolha uma paisagem"],600)
+                  time.sleep(8)
+                  for n,terms in enumerate((["aurora violeta"],["crepusculo dourado"],["eclipse anular"],["horizonte glacial"])):
+                      state=vm.ocr(f"02-seletor-{n}")
+                      v=vm.find(state,terms)
+                      if v:
+                          vm.click_label(state,terms)
+                          time.sleep(13)
+                          vm.ocr(f"03-paisagem-{n}")
+                          print("CLICK wallpaper",terms,flush=True)
+                      else:
+                          print("Wallpaper label not recognized",terms,flush=True)
+                  state=vm.ocr("04-antes-explorar")
+                  if vm.find(state,["explorar o sistema","explorar o sistem"]):
+                      vm.click_label(state,["explorar o sistema","explorar o sistem"])
+                  else:
+                      vm.keys("esc")
+                  time.sleep(7)
+                  state=vm.ocr("05-desktop")
+                  if (state[0],state[1])!=(1280,800):
+                      raise RuntimeError("Unexpected resolution: inspect recorded desktop")
+                  # Exact pinned icons are from genuine earlier Live screenshots at 1280x800.
+                  vm.click(32,779,1280,800);time.sleep(12);vm.ocr("06-menu")
+                  vm.keys("esc");time.sleep(3)
+                  vm.click(172,779,1280,800);time.sleep(25);vm.ocr("07-dolphin")
+                  vm.keys("alt","f4");time.sleep(4)
+                  vm.click(76,779,1280,800);time.sleep(25);vm.ocr("08-configuracoes")
+                  vm.keys("alt","f4");time.sleep(4)
+                  vm.capture(out/"09-desktop-final.png")
+              finally:
+                  vm.close()
+          print("Demo finished; inspect actual captures before making claims.",flush=True)
+          PY
+          /usr/bin/python3 -m py_compile demo-desktop.py
+          /usr/bin/python3 -u demo-desktop.py 2>&1 | tee evidence/demo.log
+      - name: Guardar gravação e capturas
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: TitanOS-demo-desktop-real
+          path: |
+            evidence/*.mp4
+            evidence/*.png
+            evidence/*.txt
+            evidence/*.log
+            evidence/*.sha256
+            !evidence/*-record-frame.png
+          if-no-files-found: warn
+          retention-days: 7
