@@ -2,7 +2,7 @@ name: TitanOS ISO experimental
 on:
   workflow_dispatch:
   push:
-    branches: [titanos-0.3-rebuild]
+    branches: [titanos-0.3-rebuild, titanos-0.3-installer-fix]
     paths: [gerar.sh, 'ci/**', 'titanos/**', '.github/workflows/iso.yml']
 permissions:
   contents: read
@@ -19,7 +19,7 @@ jobs:
           bash -n gerar.sh
           bash -n ci/boot-probe.sh
           for file in titanos/*/*.sh; do bash -n "$file"; done
-          python3 -m py_compile ci/qemu-boot.py titanos/desktop/inicio.py
+          python3 -m py_compile ci/qemu-boot.py ci/record-install.py titanos/desktop/inicio.py
       - name: Compilar
         run: |
           docker run --rm --privileged -v "$PWD:/projeto" -w /projeto archlinux:base bash -euc '
@@ -85,5 +85,55 @@ jobs:
         with:
           name: TitanOS-QEMU-${{ matrix.firmware }}
           path: evidence/
+          if-no-files-found: warn
+          retention-days: 7
+
+  installation:
+    name: QEMU UEFI / instalação e primeiro uso
+    needs: build
+    if: github.ref == 'refs/heads/titanos-0.3-installer-fix'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 65
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v7
+        with:
+          name: TitanOS-Live-x86_64
+          path: out
+      - name: Conferir e identificar ISO de teste
+        working-directory: out
+        run: |
+          shopt -s nullglob
+          images=(titanos-*.iso)
+          [[ ${#images[@]} == 1 ]]
+          sha256sum -c "${images[0]}.sha256"
+          mkdir ../evidence
+          cp "${images[0]}.sha256" ../evidence/iso.sha256
+          echo "$GITHUB_SHA" > ../evidence/commit.txt
+      - name: Preparar QEMU e gravação
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends qemu-system-x86 ovmf acl python3-pil ffmpeg tesseract-ocr tesseract-ocr-por tesseract-ocr-eng
+          if [[ -c /dev/kvm ]]; then
+            sudo setfacl -m "u:$(id -un):rw" /dev/kvm || echo "KVM indisponível, tentando TCG"
+          fi
+      - name: Instalar em disco descartável e gravar primeiro uso
+        run: |
+          set -euo pipefail
+          /usr/bin/python3 -u ci/record-install.py out/titanos-*.iso evidence 2>&1 | tee evidence/teste.log
+      - name: Guardar evidências mesmo em caso de falha
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: TitanOS-instalacao-gravacao-real
+          path: |
+            evidence/*.mp4
+            evidence/*.png
+            evidence/*.txt
+            evidence/*.log
+            evidence/*.sha256
+            !evidence/*-record-frame.png
           if-no-files-found: warn
           retention-days: 7

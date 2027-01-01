@@ -47,6 +47,25 @@ cp -a "$profile/instalador/." "$root/"
 mkdir -p "$root/etc/calamares"
 cp -a titanos/instalador/config/. "$root/etc/calamares/"
 cp titanos/arte/titanos.png "$root/etc/calamares/branding/titanos/"
+# Fail the build on the missing branding key that prevented Calamares starting.
+python - "$root/etc/calamares" <<'PYCONFIG'
+from pathlib import Path
+import sys
+import yaml
+config = Path(sys.argv[1])
+settings = yaml.safe_load((config / "settings.conf").read_text())
+branding_dir = config / "branding" / settings["branding"]
+branding = yaml.safe_load((branding_dir / "branding.desc").read_text())
+assert branding["componentName"] == settings["branding"]
+slides = branding["slideshow"]
+assert isinstance(slides, list) and slides, "Slideshow must list existing local images"
+for image in [*branding["images"].values(), *slides]:
+    assert (branding_dir / image).is_file(), f"Missing branding image: {image}"
+for key in ("prompt-install", "dont-chroot", "oem-setup", "disable-cancel", "disable-cancel-during-exec", "hide-back-and-next-during-exec", "quit-at-end"):
+    assert isinstance(settings[key], bool), f"Invalid Calamares option: {key}"
+assert settings["prompt-install"] and not settings["dont-chroot"]
+print("Configuração e recursos de marca Calamares validados.")
+PYCONFIG
 touch "$root/etc/titanos-live"
 bash titanos/desktop/configurar.sh "$root"
 
