@@ -60,3 +60,5 @@ jobs:
           retention-days: 7
 
 # Replay build #5 with improved OCR tested on actual installer screenshots.
+
+# Replay after validating exact Install button coordinates on real expanded summary.
